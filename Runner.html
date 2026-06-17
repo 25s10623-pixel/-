@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>사이버 와이드 트랙: 치타 레이서</title>
+    <style>
+        * { box-sizing: border-box; font-family: sans-serif; user-select: none; }
+        body { background-color: #05050d; color: #fff; margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+        
+        /* 1200px 와이드 경기장 */
+        #game-area { width: 1200px; height: 380px; background-color: #0a0b16; border: 3px solid #00f0ff; border-radius: 16px; position: relative; overflow: hidden; box-shadow: 0 0 25px rgba(0, 240, 255, 0.3); }
+        
+        /* HUD 상단 UI */
+        #hud { position: absolute; top: 20px; left: 25px; font-size: 14px; font-weight: bold; color: #6b7c96; letter-spacing: 2px; z-index: 15; }
+        #distance-txt { color: #00f0ff; font-size: 28px; font-family: monospace; text-shadow: 0 0 10px rgba(0, 240, 255, 0.8); font-weight: 900; }
+
+        /* 🏃‍♂️ 1. 인간 러너 */
+        #player { position: absolute; width: 45px; height: 55px; left: 45px; top: 130px; transform: translate(-50%, -50%); z-index: 10; }
+        .human-head { position: absolute; top: 0; left: 15px; width: 14px; height: 14px; background: #fff; border-radius: 50%; }
+        .human-body { position: absolute; top: 14px; left: 18px; width: 8px; height: 22px; background: #0044ff; border-radius: 4px; }
+        .human-arm-l { position: absolute; top: 16px; left: 11px; width: 4px; height: 14px; background: #00bfff; transform-origin: top center; animation: runCycle 0.12s infinite alternate ease-in-out; border-radius: 2px; }
+        .human-arm-r { position: absolute; top: 16px; left: 29px; width: 4px; height: 14px; background: #0044ff; transform-origin: top center; animation: runCycle 0.12s infinite alternate-reverse ease-in-out; border-radius: 2px; }
+        .human-leg-l { position: absolute; top: 34px; left: 14px; width: 5px; height: 18px; background: #00f0ff; transform-origin: top center; animation: runCycle 0.14s infinite alternate ease-in-out; border-bottom: 3px solid #fff; }
+        .human-leg-r { position: absolute; top: 34px; left: 24px; width: 5px; height: 18px; background: #0044ff; transform-origin: top center; animation: runCycle 0.14s infinite alternate-reverse ease-in-out; border-bottom: 3px solid #fff; }
+
+        /* 🐆 2. 치타 러너 */
+        #cheetah { position: absolute; width: 70px; height: 45px; left: 45px; top: 250px; transform: translate(-50%, -50%); z-index: 9; }
+        .cheetah-body { position: absolute; top: 8px; left: 12px; width: 50px; height: 18px; background: #e67e22; border-radius: 8px 12px 6px 8px; }
+        .cheetah-head { position: absolute; top: -1px; right: 4px; width: 15px; height: 15px; background: #f1c40f; border-radius: 50%; }
+        .cheetah-tail { position: absolute; top: 10px; left: -2px; width: 18px; height: 4px; background: #e67e22; transform: rotate(-20deg); transform-origin: right center; animation: tailWag 0.08s infinite alternate; border-radius: 2px; }
+        .c-leg-f1 { position: absolute; top: 24px; right: 18px; width: 4px; height: 16px; background: #f1c40f; transform-origin: top center; animation: runCycle 0.08s infinite alternate ease-in-out; }
+        .c-leg-f2 { position: absolute; top: 24px; right: 26px; width: 4px; height: 16px; background: #e67e22; transform-origin: top center; animation: runCycle 0.08s infinite alternate-reverse ease-in-out; }
+        .c-leg-b1 { position: absolute; top: 24px; left: 18px; width: 4px; height: 16px; background: #f1c40f; transform-origin: top center; animation: runCycle 0.1s infinite alternate-reverse ease-in-out; }
+        .c-leg-b2 { position: absolute; top: 24px; left: 26px; width: 4px; height: 16px; background: #e67e22; transform-origin: top center; animation: runCycle 0.1s infinite alternate ease-in-out; }
+        
+        /* 런 싸이클 무빙 애니메이션 */
+        @keyframes runCycle { 0% { transform: rotate(-35deg); } 100% { transform: rotate(35deg); } }
+        @keyframes tailWag { 0% { transform: rotate(-10deg); } 100% { transform: rotate(-45deg); } }
+
+        /* 트랙 라인 */
+        .track-line { position: absolute; left: 0; width: 100%; height: 3px; background-color: #222; }
+
+        /* 대기용 오버레이 박스 */
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.93); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 25; text-align: center; }
+        #countdown-txt { font-size: 40px; font-weight: bold; color: #00f0ff; line-height: 1.5; }
+        .restart-btn { margin-top: 20px; padding: 10px 30px; font-size: 15px; font-weight: bold; background-color: #ff0055; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="game-area" onmousedown="handleAreaClick(event)">
+    <div id="hud">DISTANCE<div id="distance-txt">00.0m / 100m</div></div>
+    
+    <!-- 트랙 라인 -->
+    <div class="track-line" style="top: 80px;"></div>
+    <div class="track-line" style="top: 180px; border-top: 2px dashed #444;"></div>
+    <div class="track-line" style="top: 310px;"></div>
+
+    <!-- 인간 러너 -->
+    <div id="player">
+        <div class="human-arm-l"></div>
+        <div class="human-leg-l"></div>
+        <div class="human-body"></div>
+        <div class="human-head"></div>
+        <div class="human-arm-r"></div>
+        <div class="human-leg-r"></div>
+    </div>
+
+    <!-- 야생의 치타 -->
+    <div id="cheetah">
+        <div class="c-leg-f1"></div>
+        <div class="c-leg-b1"></div>
+        <div class="cheetah-body">
+            <div class="cheetah-tail"></div>
+            <div class="cheetah-head"></div>
+        </div>
+        <div class="c-leg-f2"></div>
+        <div class="c-leg-b2"></div>
+    </div>
+
+    <!-- 대기 화면 상자 -->
+    <div id="menu-overlay" class="overlay">
+        <div id="countdown-txt">💥 화면을 아무 데나 클릭하세요! 💥<br><span style="font-size:18px; color:#aaa; font-weight:normal;">클릭하면 카운트다운 후 즉시 시작됩니다!</span></div>
+    </div>
+</div>
+
+<script>
+    const gameArea = document.getElementById("game-area");
+    const player = document.getElementById("player");
+    const cheetah = document.getElementById("cheetah");
+    const menuOverlay = document.getElementById("menu-overlay");
+    const countdownTxt = document.getElementById("countdown-txt");
+    const distanceTxt = document.getElementById("distance-txt");
+
+    let isGameRunning = false;
+    let isCountdown = false;
+    let isClickUnlock = false; 
+
+    let pDistance = 0;
+    let cDistance = 0;
+    const finishLine = 100; 
+    let lastClickedButton = null; 
+
+    window.addEventListener("contextmenu", (e) => { e.preventDefault(); });
+
+    function handleAreaClick(event) {
+        if (!isClickUnlock) {
+            isClickUnlock = true;
+            runCountdown();
+            return;
+        }
+
+        if (!isGameRunning || isCountdown) return;
+
+        let clickType = "";
+        if (event.button === 0) clickType = "left";  
+        if (event.button === 2) clickType = "right"; 
+
+        if (clickType === "") return;
+
+        if (clickType !== lastClickedButton) {
+            // ⭐️ 사람의 보폭 속도 가속 정산 (+1.65m ➡️ +2.0m로 시원하게 파워 업!)
+            pDistance += 2.0; 
+            lastClickedButton = clickType;
+        }
+    }
+
+    function runCountdown() {
+        isCountdown = true;
+        let timer = 3;
+        countdownTxt.innerText = timer;
+
+        let startInterval = setInterval(() => {
+            timer--;
+            if (timer > 0) {
+                countdownTxt.innerText = timer;
+            } else if (timer === 0) {
+                countdownTxt.innerText = "출발!!";
+                countdownTxt.style.color = "#ff0055";
+            } else {
+                clearInterval(startInterval);
+                menuOverlay.style.display = "none";
+                isCountdown = false;
+                isGameRunning = true;
+                
+                window.gameLoopId = setInterval(updateFrame, 16);
+                gameArea.style.cursor = "none";
+            }
+        }, 1000);
+    }
+
+    function initRace() {
+        pDistance = 0;
+        cDistance = 0;
+        lastClickedButton = null;
+        isGameRunning = false;
+        isCountdown = false;
+        isClickUnlock = false;
+
+        player.style.left = "45px";
+        cheetah.style.left = "45px";
+
+        distanceTxt.innerText = "00.0m / 100m";
+        countdownTxt.innerHTML = "💥 화면을 아무 데나 클릭하세요! 💥<br><span style='font-size:18px; color:#aaa; font-weight:normal;'>클릭하면 카운트다운 후 즉시 시작됩니다!</span>";
+        countdownTxt.style.color = "#00f0ff";
+        menuOverlay.style.display = "flex";
+        gameArea.style.cursor = "default";
+        
+        clearInterval(window.gameLoopId);
+    }
+
+    function updateFrame() {
+        if (!isGameRunning) return;
+
+        let cSpeed = 0.40 + (Math.random() * 0.12);
+        cDistance += cSpeed;
+
+        let playerLeft = 45 + (pDistance / finishLine) * 1110;
+        let cheetahLeft = 45 + (cDistance / finishLine) * 1110;
+
+        player.style.left = playerLeft + "px";
+        cheetah.style.left = cheetahLeft + "px";
+
+        distanceTxt.innerText = `${pDistance.toFixed(1)}m / 100m`;
+
+        if (pDistance >= finishLine) {
+            endRace(true);
+        } else if (cDistance >= finishLine) {
+            endRace(false);
+        }
+    }
+
+    function endRace(isPlayerWin) {
+        isGameRunning = false;
+        clearInterval(window.gameLoopId);
+
+        if (isPlayerWin) {
+            countdownTxt.innerText = "🏆 승리!";
+            countdownTxt.style.color = "#00ffcc";
+        } else {
+            countdownTxt.innerText = "💀 패배";
+            countdownTxt.style.color = "#ff3366";
+        }
+
+        countdownTxt.innerHTML += `<br><button class="restart-btn" onclick="event.stopPropagation(); initRace();">다시 하기</button>`;
+        menuOverlay.style.display = "flex";
+        gameArea.style.cursor = "default";
+    }
+</script>
+</body>
+</html>
